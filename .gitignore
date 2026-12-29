@@ -1,0 +1,23 @@
+# Local handoff and data (never publish)
+/HANDOFF.md
+/.quietrun*/
+/.venv*/
+/.local*/
+/build/
+/dist/
+*.spec
+*.log
+*.db*
+*.sqlite*
+*.tmp
+*.part
+*.bin
+.env*
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini
