@@ -186,7 +186,8 @@ class Window:
         u = self.u
         card = self.card(parent)
         card.grid(row=0, column=1, sticky='nsew')
-        self.label(card, '游戏避让', 17, INK, True).pack(anchor='w', padx=u(19), pady=(u(16), u(8)))
+        self.game_heading = self.label(card, '游戏（例如：CS:GO 等）', 17, INK, True)
+        self.game_heading.pack(anchor='w', padx=u(19), pady=(u(16), u(8)))
         self.switches = {}
         for key, text in [('detection', '自动检测'), ('simulation', '模拟游戏中')]:
             row = tk.Frame(card, bg=WHITE)
@@ -568,6 +569,8 @@ def check_ui(directory):
 
         try:
             wait_for('载入', lambda _: True)
+            if app.game_heading.cget('text') != '游戏（例如：CS:GO 等）':
+                raise AssertionError('游戏标题不符合预期')
             results.append(dict(scale=app.scale, requested=[root.winfo_reqwidth(), root.winfo_reqheight()],
                                 minimum=list(root.minsize()), ring_width=app.ring.winfo_width(),
                                 table_width=app.tree.winfo_width()))

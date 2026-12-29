@@ -1,12 +1,12 @@
 # QuietRun
 
-Windows 中文桌面工具。玩 CS:GO 或 CS2 时暂停示例任务和目录统计，游戏退出后自动继续。可查看 **Codex、DSH Desktop、Qoder、WorkBuddy、Cursor、Claude Code、TRAE、Antigravity** 的目录占用。**只读分析，回收仅预演，不删除文件。**
+Windows 中文桌面工具。检测到游戏（例如：CS:GO 等）运行时，暂停示例任务和目录统计，待游戏退出后自动继续。可查看 **Codex、DSH Desktop、Qoder、WorkBuddy、Cursor、Claude Code、TRAE、Antigravity** 的目录占用。**只读分析，回收仅预演，不删除文件。**
 
-[下载 Windows x64 便携版](https://github.com/lemonnova/QuietRun/releases/tag/v0.1.1) · [测试记录](docs/verification.md) · [技术取舍](docs/design.md)
+[下载 Windows x64 便携版](https://github.com/lemonnova/QuietRun/releases/tag/v0.1.2) · [测试记录](docs/verification.md) · [技术取舍](docs/design.md)
 
 ## 快速体验
 
-下载 `QuietRun-v0.1.1-windows-x64.zip`，完整解压到本地可写目录，双击 `QuietRun.exe`。请保留旁边的 `_internal` 目录。便携版自带运行库，无需预装 Python。程序未经代码签名，下载后可用 PowerShell 的 `Get-FileHash` 对照发布页的 SHA-256。
+下载 `QuietRun-v0.1.2-windows-x64.zip`，完整解压到本地可写目录，双击 `QuietRun.exe`。请保留旁边的 `_internal` 目录。便携版自带运行库，无需预装 Python。程序未经代码签名，下载后可用 PowerShell 的 `Get-FileHash` 对照发布页的 SHA-256。
 
 ### 查看 AI 客户端占用
 
@@ -67,4 +67,4 @@ $py = '.\.venv\Scripts\python.exe'
 & $py -B -X utf8 tools/build.py
 ~~~
 
-两项验收各自创建独立的 `.quietrun-proof-*` 目录，生成 `report.json` 或 `ui-report.json`。进程列表由测试注入，无需启动游戏。构建目标为 `dist/v0.1.1/QuietRun/`。构建脚本拒绝覆盖已有发布目录。
+两项验收各自创建独立的 `.quietrun-proof-*` 目录，生成 `report.json` 或 `ui-report.json`。进程列表由测试注入，无需启动游戏。构建目标为 `dist/v0.1.2/QuietRun/`。构建脚本拒绝覆盖已有发布目录。
