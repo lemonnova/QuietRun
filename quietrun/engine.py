@@ -6,7 +6,7 @@ import time
 from dataclasses import dataclass
 
 from .artifacts import COUNT, Task
-from .detection import probe, process_names, valid_target
+from .detection import detect, process_names, valid_target
 from .storage import Workspace, Unsafe, identity, regular
 
 COOLDOWN = 3.0
@@ -65,6 +65,7 @@ class Engine:
         self.clock = clock
         self.source = source
         self.until = None
+        self.match = ''
         self.due = self.probe_due = self.audit_due = 0
         self.error = ''
         self.audited = False
@@ -104,14 +105,15 @@ class Engine:
     def gate(self, now, force=False):
         if not self.detection:
             self.signal = 'off'
+            self.match = ''
         elif force or now >= self.probe_due:
-            self.signal = probe(self.target, self.source)
+            self.signal, self.match = detect(self.target, self.source)
             self.probe_due = now + 1
         reasons = []
         if self.simulation:
             reasons.append('模拟游戏中')
         if self.signal == 'game':
-            reasons.append(f'检测到 {self.target}')
+            reasons.append(f'检测到 {self.match}')
         if self.signal == 'error':
             reasons.append('进程检测失败，等待重试')
         if reasons:
@@ -147,7 +149,7 @@ class Engine:
             self.detection = bool(value)
         elif action == 'target':
             if not valid_target(value):
-                raise ValueError('请输入完整的进程文件名，例如 Overwatch.exe')
+                raise ValueError('请输入完整的进程文件名，例如 csgo.exe')
             self.target = value
         elif action == 'manual' and active:
             self.manual = bool(value)

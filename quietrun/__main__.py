@@ -51,8 +51,10 @@ def demonstrate(directory):
         first = engine.tick('start')
         require(first.state == '等待中' and first.done == 0, '未正确等待')
         record('游戏中开始', first)
-        names.append('OVERWATCH.EXE')
+        names.append('CSGO.EXE')
         require(engine.tick('simulation', False).signal == 'game', '检测源独立性异常')
+        names[:] = ['cs2.exe']
+        require('cs2.exe' in engine.tick('scan').reason, 'CS2 避让异常')
         names.clear()
         wait(engine, lambda s: s.done == 3, 12)
         frozen = engine.tick('simulation', True)

@@ -12,6 +12,8 @@ import uuid
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
+from .detection import DEFAULT_TARGET
+
 
 class Unsafe(Exception):
     """A recoverable conflict. Never overwrite or remove either file."""
@@ -101,14 +103,14 @@ def exclusive_lock(path):
     return lock
 
 
-SCHEMA = """
+SCHEMA = f"""
 BEGIN IMMEDIATE;
 CREATE TABLE controls (
     id INTEGER PRIMARY KEY CHECK(id=1), simulation INTEGER NOT NULL,
     detection INTEGER NOT NULL, manual INTEGER NOT NULL, cooldown INTEGER NOT NULL,
     signal TEXT NOT NULL, target TEXT NOT NULL
 ) STRICT;
-INSERT INTO controls VALUES(1,0,1,0,0,'checking','Overwatch.exe');
+INSERT INTO controls VALUES(1,0,1,0,0,'checking','{DEFAULT_TARGET}');
 CREATE TABLE runs (
     id TEXT PRIMARY KEY, folder_id TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0,
     complete INTEGER NOT NULL DEFAULT 0, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -123,7 +125,7 @@ CREATE TABLE refs (
     FOREIGN KEY(run,name) REFERENCES files(run,name)
 ) STRICT;
 PRAGMA application_id=1364342065;
-PRAGMA user_version=1;
+PRAGMA user_version=2;
 COMMIT;
 """
 
@@ -158,11 +160,18 @@ class Workspace:
             db.execute('PRAGMA synchronous=FULL')
             if not existing:
                 db.executescript(SCHEMA)
-            if (db.execute('PRAGMA user_version').fetchone()[0] != 1
+            version = db.execute('PRAGMA user_version').fetchone()[0]
+            if (version not in (1, 2)
                     or db.execute('PRAGMA quick_check').fetchone()[0] != 'ok'
                     or db.execute('PRAGMA foreign_key_check').fetchone()
                     or db.execute("SELECT 1 FROM sqlite_master WHERE type IN ('trigger','view')").fetchone()):
                 raise Unsafe('检查点异常或版本不兼容，已停止写入')
+            if version == 1:
+                # v0.1.0 stored no explicit preference flag. Migrate the exact old default once.
+                with db:
+                    db.execute('UPDATE controls SET target=? WHERE id=1 AND target=?',
+                               (DEFAULT_TARGET, 'Overwatch.exe'))
+                    db.execute('PRAGMA user_version=2')
         except BaseException:
             self.close()
             raise

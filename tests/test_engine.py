@@ -84,11 +84,11 @@ class TaskTests(unittest.TestCase):
         self.assertEqual(30, len(self.step(29).candidates))
 
     def test_start_while_gaming_and_simultaneous_holds(self):
-        self.names = ['OverWATCH.Exe']
+        self.names = ['CSGO.Exe']
         self.tick('simulation', True)
         snap = self.begin()
         self.assertIn('模拟', snap.reason)
-        self.assertIn('Overwatch', snap.reason)
+        self.assertIn('csgo.exe', snap.reason)
         self.assertEqual(snap.state, '等待中')
         self.tick('simulation', False)
         self.assertEqual(self.step(5).done, 0)
@@ -109,7 +109,7 @@ class TaskTests(unittest.TestCase):
         self.reopen()
         self.assertIn('冷却', self.tick().reason)
         self.step(2)
-        self.names.append('overwatch.exe')
+        self.names.append('cs2.exe')
         self.assertEqual(0, self.step().done)
         self.names.clear()
         self.assertEqual(0, self.step(3).done)

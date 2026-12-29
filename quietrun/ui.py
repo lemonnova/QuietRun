@@ -10,11 +10,12 @@ import sys
 from pathlib import Path
 import time
 import tkinter as tk
-from tkinter import ttk, messagebox, simpledialog
+from tkinter import ttk, messagebox, simpledialog, filedialog
 
 from . import __version__
 from .artifacts import COUNT, SIZE
-from .detection import valid_target, process_names
+from .clients import CLIENTS, Measurement, Scan
+from .detection import DEFAULT_TARGET, valid_target, process_names
 from .worker import Worker
 
 BG = '#f3f6fa'
@@ -34,6 +35,8 @@ def amount(size):
         return f'{size} B'
     if size < 1024**2:
         return f'{size/1024:,.1f} KiB'
+    if size >= 1024**3:
+        return f'{size/1024**3:,.2f} GiB'
     return f'{size/1024**2:,.2f} MiB'
 
 
@@ -42,9 +45,11 @@ def shorten(text, max_length=30):
 
 
 class Window:
-    def __init__(self, root, directory, source=process_names):
+    def __init__(self, root, directory, source=process_names, scan_factory=Scan):
         self.root = root
-        self.worker = Worker(directory, source)
+        self.worker = Worker(directory, source, scan_factory=scan_factory)
+        self.measuring = ''
+        self.client_view = False
         self.snap = None
         self.filter = '全部'
         self.rows = []
@@ -74,6 +79,7 @@ class Window:
         self.footer = self.label(root, '仅统计本次示例任务和共享检查点   ·   不会删除文件', 12, MUTE)
         self.footer.pack(side='bottom', anchor='w', padx=u(26), pady=u(10))
         self.storage()
+        self.clients()
         self.worker.start()
         self.poll()
 
@@ -126,7 +132,11 @@ class Window:
         logo.create_line(u(15), u(15), u(15), u(19), fill=WHITE, width=u(2))
         logo.create_line(u(19), u(15), u(19), u(19), fill=WHITE, width=u(2))
         tk.Label(head, text='QuietRun', fg=INK, bg=WHITE, font=self.font(23, True, True)).pack(side='left')
-        self.label(head, '工作区', 14, MUTE).pack(side='left', padx=u(14))
+        self.task_tab = self.button(head, '任务工作区', lambda: self.switch_panel(False))
+        self.task_tab.pack(side='left', padx=(u(24),u(4)))
+        self.client_tab = self.button(head, 'AI 客户端', lambda: self.switch_panel(True))
+        self.client_tab.configure(bg=WHITE, fg=MUTE)
+        self.client_tab.pack(side='left')
         self.label(head, '●  本地运行', 12, TEAL, True).pack(side='right', padx=(u(18), u(24)))
         self.combo = ttk.Combobox(head, state='disabled', width=20, font=self.font(13))
         self.combo.set('当前任务')
@@ -192,14 +202,14 @@ class Window:
                 self.change = self.button(meta, '更改', self.configure_target, padx=u(5))
                 self.change.configure(pady=0, bg=WHITE, font=self.font(12))
                 self.change.pack(side='right')
-                self.signal = self.label(meta, 'Overwatch.exe', 12, MUTE)
+                self.signal = self.label(meta, 'CS:GO / CS2', 12, MUTE)
                 self.signal.pack(side='left')
                 tk.Frame(card, bg=LINE, height=1).pack(fill='x', padx=u(19), pady=(u(12), u(6)))
         self.label(card, '游戏退出后冷却 3 秒，手动暂停优先', 12, MUTE).pack(anchor='w', padx=u(19), pady=(0,u(13)))
 
     def storage(self):
         u = self.u
-        card = self.card(self.root)
+        card = self.task_panel = self.card(self.root)
         card.pack(fill='both', expand=True, padx=u(24))
         head = tk.Frame(card, bg=WHITE)
         head.pack(fill='x', padx=u(20), pady=(u(14), u(9)))
@@ -240,6 +250,104 @@ class Window:
         tree.bind('<Return>', self.show_file)
         self.note = self.label(card, '', 12, MUTE, anchor='w')
         self.note.pack(fill='x', padx=u(20), pady=(u(3),u(10)))
+
+    def clients(self):
+        u = self.u
+        card = self.client_panel = self.card(self.root)
+        top = tk.Frame(card, bg=WHITE)
+        top.pack(fill='x', padx=u(20), pady=u(12))
+        self.label(top, '客户端空间分析', 17, INK, True).pack(side='left')
+        self.label(top, '选中一行后分析  ·  只统计文件大小', 13, MUTE).pack(side='left', padx=u(12))
+        self.measure = self.button(top, '分析所选', self.measure_selected, True)
+        self.measure.pack(side='right')
+        self.client_note = self.label(card, '只读统计，不读取文件内容，结果仅在本次运行中显示。', 12, MUTE)
+        self.client_note.pack(side='bottom', anchor='w', padx=u(20), pady=u(10))
+        body = tk.Frame(card, bg=WHITE)
+        body.pack(fill='both', expand=True, padx=u(16))
+        columns = ('client', 'path', 'size', 'count', 'status')
+        tree = self.client_tree = ttk.Treeview(body, columns=columns, show='headings',
+                                              selectmode='browse', height=5)
+        for key, title, width, where in zip(columns, ('客户端', '统计范围', '逻辑大小', '文件数', '状态'),
+                                            (122, 320, 96, 78, 110), ('w', 'w', 'e', 'e', 'center')):
+            tree.heading(key, text=title, anchor=where)
+            tree.column(key, width=u(width), stretch=key in ('client','path'), anchor=where)
+        scroll = ttk.Scrollbar(body, command=tree.yview)
+        scroll.pack(side='right', fill='y')
+        tree.configure(yscrollcommand=scroll.set)
+        tree.pack(side='left', fill='both', expand=True)
+        tree.tag_configure('stripe', background='#f8fafe')
+        for i, client in enumerate(CLIENTS):
+            tree.insert('', 'end', iid=client.name, values=(client.name, client.hint, '—', '—', '未分析'),
+                        tags=('stripe' if i % 2 else 'plain',))
+        tree.selection_set(CLIENTS[0].name)
+        tree.focus(CLIENTS[0].name)
+        tree.bind('<Return>', lambda _: self.measure_selected())
+        self.choose = self.button(top, '指定目录…', self.choose_directory)
+        self.choose.pack(side='right', padx=u(10))
+
+    def switch_panel(self, clients):
+        self.client_view = clients
+        self.task_panel.pack_forget()
+        self.client_panel.pack_forget()
+        panel = self.client_panel if clients else self.task_panel
+        panel.pack(fill='both', expand=True, padx=self.u(24))
+        for btn, active in ((self.client_tab, clients), (self.task_tab, not clients)):
+            btn.configure(bg=LIGHT if active else WHITE, fg=BLUE if active else MUTE)
+        self.footer_text()
+
+    def footer_text(self):
+        if self.client_view:
+            text = '客户端文件始终排除在回收预演之外   ·   游戏中自动暂停统计'
+        else:
+            text = '只读预演，不会删除文件   ·   点击顶部「AI 客户端」查看 Codex、DSH、Qoder、WorkBuddy 等目录占用'
+        self.footer.configure(text=f'{text}      |      v{__version__}')
+
+    def choose_directory(self):
+        if not self.measuring and self.client_tree.selection():
+            name = self.client_tree.selection()[0]
+            folder = filedialog.askdirectory(parent=self.root, mustexist=True,
+                                             title=f'{name} · 仅统计本次指定的本地目录')
+            if folder:
+                self.measure_selected(folder)
+
+    def measure_selected(self, selected=None):
+        if self.failed or not self.snap:
+            return
+        if self.measuring:
+            self.send('cancel')
+        elif self.client_tree.selection():
+            name = self.client_tree.selection()[0]
+            client = next(c for c in CLIENTS if c.name == name)
+            self.measuring = name
+            self.measure.configure(text='取消统计')
+            self.choose.configure(state='disabled')
+            self.client_tree.set(name, 'path', '本次指定目录  ·  ' + shorten(Path(selected).name, 20)
+                                 if selected else client.hint)
+            self.send('measure', (client, selected))
+
+    def display_measurement(self, event):
+        busy = event.status in ('等待恢复', '统计中')
+        if not busy:
+            self.measuring = ''
+            self.measure.configure(text='分析所选')
+            self.choose.configure(state='normal')
+        tree = self.client_tree
+        tree.set(event.name, 'status', event.status)
+        tree.set(event.name, 'size', amount(event.size) if event.roots else '—')
+        tree.set(event.name, 'count', f'{event.count:,}' if event.roots else '—')
+        note = f'{event.name}   ·   {event.status}'
+        if event.roots:
+            note += f'   ·   {event.roots} 个根目录   ·   {event.size:,} 字节'
+        if event.skipped:
+            note += f'   ·   跳过 {event.skipped} 项（链接、离线或不可访问等）'
+        if event.status == '等待恢复':
+            note += '   ·   暂停原因解除且冷却结束后继续'
+        if event.status == '未找到目录':
+            note += '   ·   请确认客户端是否使用预设目录'
+        if event.status == '无法统计':
+            note += '   ·   如使用目录联接，请点「指定目录」选择实际存储位置'
+        self.client_note.configure(text=note)
+        self.client_tab.configure(text='AI 客户端  ·  ' + event.status if busy else 'AI 客户端')
 
     def draw_bar(self):
         self.bar.delete('all')
@@ -297,14 +405,14 @@ class Window:
     def configure_target(self):
         if not self.snap:
             return
-        name = simpledialog.askstring('自动检测', '输入要避让的游戏进程名（含 .exe）',
+        name = simpledialog.askstring('自动检测', '输入完整进程名。默认 csgo.exe 同时匹配 cs2.exe。',
                                       initialvalue=self.snap.target, parent=self.root)
         if name is not None:
             name = name.strip()
             if valid_target(name):
                 self.send('target', name)
             else:
-                messagebox.showwarning('文件名无效', '请仅输入文件名，例如 Overwatch.exe。', parent=self.root)
+                messagebox.showwarning('文件名无效', '请仅输入文件名，例如 csgo.exe。', parent=self.root)
 
     def preview_only(self):
         if self.snap:
@@ -364,7 +472,8 @@ class Window:
             b.configure(text='已开启' if enabled else '已关闭', bg=BLUE if enabled else BG, fg=WHITE if enabled else MUTE,
                         activebackground=LIGHT, activeforeground=BLUE)
         status = {'game':'游戏中', 'clear':'未运行', 'error':'检测失败', 'off':'未检测'}[snap.signal]
-        self.signal.configure(text=f'{shorten(snap.target, 18)}  ·  {status}', fg=AMBER if snap.signal in ('error','game') else MUTE)
+        target = 'CS:GO / CS2' if snap.target.casefold() == DEFAULT_TARGET else shorten(snap.target, 18)
+        self.signal.configure(text=f'{target}  ·  {status}', fg=AMBER if snap.signal in ('error','game') else MUTE)
         if snap.history:
             self.history = snap.history
             labels = [f'{"历史" if i else "当前"}任务  ·  {key[:8]}' for i,key in enumerate(snap.history)]
@@ -376,18 +485,20 @@ class Window:
             self.preview_pending = False
             self.filter = '候选'
         self.select(self.filter)
-        self.footer.configure(text=f'仅统计所选任务和共享检查点   ·   只读预演，不会删除文件      |      F5 重新核验      |      v{__version__}')
+        self.footer_text()
 
     def poll(self):
         try:
             while True:
                 event = self.worker.events.get_nowait()
-                if isinstance(event, str):
+                if isinstance(event, Measurement):
+                    self.display_measurement(event)
+                elif isinstance(event, str):
                     self.failed = event
                     self.badge.configure(text='已停止', fg=AMBER)
                     self.reason.configure(text=event, fg=AMBER)
                     self.progress.configure(text='请检查后重新打开')
-                    for b in [self.primary, self.refresh, self.preview, self.change, *self.switches.values()]:
+                    for b in [self.primary, self.measure, self.choose, self.refresh, self.preview, self.change, *self.switches.values()]:
                         b.configure(state='disabled')
                     self.tree.delete(*self.tree.get_children())
                     self.note.configure(text='已停止预演，所有文件保持原状')
@@ -434,7 +545,14 @@ def check_ui(directory):
         root = build_root()
         errors = []
         root.report_callback_exception = lambda typ, value, trace: errors.append(str(value))
-        app = Window(root, directory, source=lambda: [])
+        home = directory / 'fixture'
+        if phase == 1:
+            for client in CLIENTS[:2]:
+                folder = home / client.home
+                folder.mkdir(parents=True)
+                (folder / 'sample').write_bytes(b'example')
+        app = Window(root, directory, source=lambda: [], scan_factory=lambda client, **kw:
+                     Scan(client, home=home, roaming='', codex_home='', **kw))
 
         def wait_for(label, condition, timeout=8):
             until = time.monotonic() + timeout
@@ -454,6 +572,14 @@ def check_ui(directory):
                                 minimum=list(root.minsize()), ring_width=app.ring.winfo_width(),
                                 table_width=app.tree.winfo_width()))
             if phase == 1:
+                app.client_tab.invoke()
+                for client in CLIENTS[:2]:
+                    app.client_tree.selection_set(client.name)
+                    app.measure.invoke()
+                    wait_for(client.name, lambda _: app.client_tree.set(client.name, 'size') == '7 B')
+                app.measure_selected(home / CLIENTS[1].home)
+                wait_for('指定目录', lambda _: not app.measuring and app.client_tree.set('DSH Desktop', 'size') == '7 B')
+                app.task_tab.invoke()
                 app.primary.invoke()
                 wait_for('生成分片', lambda s: s.done == 1)
                 app.switches['simulation'].invoke()
@@ -462,6 +588,11 @@ def check_ui(directory):
                 wait_for('受保护明细', lambda s: len(app.rows) == s.done + 1)
                 app.preview.invoke()
                 wait_for('零候选', lambda _: len(app.rows) == 0 and '实际释放 0' in app.note['text'])
+                app.client_tab.invoke()
+                app.measure.invoke()
+                wait_for('避让统计', lambda _: '等待恢复' in app.client_note['text'])
+                app.measure.invoke()
+                wait_for('取消统计', lambda _: '已取消' in app.client_note['text'])
             else:
                 wait_for('重开', lambda s: s.simulation and s.done == 1)
                 app.primary.invoke()

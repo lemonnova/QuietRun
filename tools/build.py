@@ -10,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from quietrun import __version__
-from quietrun.detection import probe
+from quietrun.detection import DEFAULT_TARGET, probe
 
 
 def icon(path):
@@ -48,12 +48,12 @@ def icon(path):
 def main():
     if sys.platform != 'win32' or sys.maxsize < 2**32:
         raise SystemExit('请在 64 位 Windows 上构建')
-    if probe('Overwatch.exe') != 'clear':
+    if probe(DEFAULT_TARGET) != 'clear':
         raise SystemExit('检测到游戏或无法检查进程，暂停构建')
     work = ROOT / 'build' / ('v' + __version__)
-    out = ROOT / 'dist'
+    out = ROOT / 'dist' / ('v' + __version__)
     if (out / 'QuietRun').exists():
-        raise SystemExit('dist/QuietRun 已存在，请使用干净的构建目录')
+        raise SystemExit('该版本已存在，请使用干净的构建目录')
     work.mkdir(parents=True, exist_ok=True)
     ico = work / 'quietrun.ico'
     if not ico.exists():
